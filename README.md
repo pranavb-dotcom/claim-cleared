@@ -84,7 +84,7 @@ Stack: Next.js (App Router, TypeScript), Google Gemini API (free tier, PDF input
 | Check | Command | Result |
 |---|---|---|
 | Claim engine unit tests (proportionate deduction, ICU, waiting periods, portability, co-pay, caps, deductible) | `npm test` | 14/14 passing |
-| Gemini provider tests with a fake API (JSON parsing, schema validation, retry, model fallback, error messages) | `npm test` | 8/8 passing |
+| Gemini provider tests with a fake API (JSON parsing, schema validation, retry, model fallback, overload retry, error messages) | `npm test` | 11/11 passing |
 | Every citation in the sample policy is on the cited page of the PDF | `python3 scripts/check_citations.py` | 17/17 |
 | AI extraction accuracy on the sample policy, field by field | `npm run eval` (needs a Gemini or Anthropic key) | _run and fill in_ |
 

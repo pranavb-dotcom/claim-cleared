@@ -32,10 +32,12 @@ export function askPolicy(pdfBase64: string, question: string, history: { role: 
 /** Plain-language message, plus the technical reason so problems can be diagnosed. */
 export function friendlyError(e: unknown, fallback: string) {
   const raw = e instanceof Error ? e.message : String(e);
-  const busy = /\b429\b|RESOURCE_EXHAUSTED/i.test(raw);
-  const detail = raw.replace(/key=[^&\s"]+/gi, "key=…").replace(/\s+/g, " ").slice(0, 240);
+  const busy = /\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|high demand/i.test(raw);
+  const detail = raw.replace(/key=[^&\s"]+/gi, "key=…").replace(/\s+/g, " ").slice(0, 600);
   return {
-    error: busy ? "The free AI service has hit its limit for the moment. Please wait a minute and try again." : fallback,
+    error: busy
+      ? "Google's free AI service is busy right now, so your policy couldn't be read this time. Nothing is wrong with your file. Please try again in a minute."
+      : fallback,
     detail,
   };
 }

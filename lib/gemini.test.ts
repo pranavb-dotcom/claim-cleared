@@ -44,6 +44,11 @@ describe("Gemini provider", () => {
     expect(JSON.stringify(calls[1])).toContain("previous answer was invalid");
   });
 
+  it("lists every model's reason when all of them fail", async () => {
+    for (const m of GEMINI_MODELS) replies.push(new Error(`{"error":{"code":404,"message":"${m} gone","status":"NOT_FOUND"}}`));
+    await expect(extractPolicyGemini("cGRm")).rejects.toThrow(new RegExp(GEMINI_MODELS.map((m) => m.replace(/\./g, "\\.")).join(".*")));
+  });
+
   it("fails clearly after two bad replies", async () => {
     replies.push("not json", "still not json");
     await expect(extractPolicyGemini("cGRm")).rejects.toThrow(/did not match/);
@@ -72,6 +77,23 @@ describe("Gemini provider", () => {
     expect(calls.map((c) => c.model)).toEqual(GEMINI_MODELS.slice(0, 3));
   });
 
+  it("retries an overloaded model once, then moves on", async () => {
+    const busy = () => new Error('{"error":{"code":503,"message":"high demand","status":"UNAVAILABLE"}}');
+    replies.push(busy(), busy(), JSON.stringify(SAMPLE_POLICY));
+    const p = await extractPolicyGemini("cGRm");
+    expect(p.sumInsured.value).toBe(500000);
+    const used = calls.map((c) => c.model);
+    expect(used[0]).toBe(used[1]); // same model retried
+    expect(used[2]).not.toBe(used[0]); // then the next one
+  });
+
+  it("succeeds on the retry when the overload clears", async () => {
+    replies.push(new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'), JSON.stringify(SAMPLE_POLICY));
+    await extractPolicyGemini("cGRm");
+    expect(calls).toHaveLength(2);
+    expect(calls[0].model).toBe(calls[1].model);
+  });
+
   it("does not try other models for errors another model can't fix", async () => {
     replies.push(new Error('{"error":{"code":400,"message":"API key not valid","status":"INVALID_ARGUMENT"}}'));
     await expect(extractPolicyGemini("cGRm")).rejects.toThrow(/API key not valid/);
@@ -82,7 +104,8 @@ describe("Gemini provider", () => {
 describe("error messages", () => {
   it("only calls it a busy limit for real 429s, not any message containing 'rate'", () => {
     expect(friendlyError(new Error("failed to generate content: bad request"), "Fallback").error).toBe("Fallback");
-    expect(friendlyError(new Error('{"code":429,"status":"RESOURCE_EXHAUSTED"}'), "Fallback").error).toMatch(/limit/);
+    expect(friendlyError(new Error('{"code":429,"status":"RESOURCE_EXHAUSTED"}'), "Fallback").error).toMatch(/busy/);
+    expect(friendlyError(new Error('{"code":503,"status":"UNAVAILABLE"}'), "Fallback").error).toMatch(/Nothing is wrong with your file/);
   });
 
   it("includes the technical detail but hides any API key", () => {
