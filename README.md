@@ -4,7 +4,7 @@
 
 Claim Cleared reads an Indian health insurance policy and turns it into something a normal person can use. It lists the rules that quietly cut claims, estimates what a hospital bill will really cost you, answers questions with the exact clause, and helps you push back when a claim is rejected.
 
-[Live demo](#) · [Research notes](research/README.md) · [Sample policy (PDF)](public/sample-policy.pdf)
+[Live demo](https://claim-cleared.vercel.app) · [Research notes](research/README.md) · [Sample policy (PDF)](public/sample-policy.pdf)
 
 ![Landing page](docs/1_landing.png)
 
