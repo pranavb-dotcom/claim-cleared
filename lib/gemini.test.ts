@@ -3,20 +3,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_POLICY } from "./sample-policy";
 
-const replies: string[] = [];
-const calls: unknown[] = [];
+// Each queued reply is either text, or an Error the fake API throws.
+const replies: (string | Error)[] = [];
+const calls: { model?: string }[] = [];
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = {
-      generateContent: async (req: unknown) => {
+      generateContent: async (req: { model?: string }) => {
         calls.push(req);
-        return { text: replies.shift() ?? "" };
+        const next = replies.shift() ?? "";
+        if (next instanceof Error) throw next;
+        return { text: next };
       },
     };
   },
 }));
 
-const { extractPolicyGemini, askPolicyGemini } = await import("./gemini");
+const { extractPolicyGemini, askPolicyGemini, GEMINI_MODELS } = await import("./gemini");
+const { friendlyError } = await import("./ai");
 
 beforeEach(() => {
   replies.length = 0;
@@ -55,5 +59,35 @@ describe("Gemini provider", () => {
     const req = JSON.stringify(calls[0]);
     expect(req).toContain("application/pdf");
     expect(req).toContain('"role":"model"');
+  });
+
+  it("moves to the next model when one doesn't exist or has no free quota", async () => {
+    replies.push(
+      new Error('{"error":{"code":404,"message":"models/x is not found","status":"NOT_FOUND"}}'),
+      new Error('{"error":{"code":429,"message":"Quota exceeded, limit: 0","status":"RESOURCE_EXHAUSTED"}}'),
+      JSON.stringify(SAMPLE_POLICY),
+    );
+    const p = await extractPolicyGemini("cGRm");
+    expect(p.sumInsured.value).toBe(500000);
+    expect(calls.map((c) => c.model)).toEqual(GEMINI_MODELS.slice(0, 3));
+  });
+
+  it("does not try other models for errors another model can't fix", async () => {
+    replies.push(new Error('{"error":{"code":400,"message":"API key not valid","status":"INVALID_ARGUMENT"}}'));
+    await expect(extractPolicyGemini("cGRm")).rejects.toThrow(/API key not valid/);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("error messages", () => {
+  it("only calls it a busy limit for real 429s, not any message containing 'rate'", () => {
+    expect(friendlyError(new Error("failed to generate content: bad request"), "Fallback").error).toBe("Fallback");
+    expect(friendlyError(new Error('{"code":429,"status":"RESOURCE_EXHAUSTED"}'), "Fallback").error).toMatch(/limit/);
+  });
+
+  it("includes the technical detail but hides any API key", () => {
+    const r = friendlyError(new Error("request to https://x?key=AIzaSECRET123 failed"), "Fallback");
+    expect(r.detail).toContain("key=…");
+    expect(r.detail).not.toContain("SECRET");
   });
 });

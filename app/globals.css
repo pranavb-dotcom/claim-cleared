@@ -192,7 +192,8 @@ details.more summary { padding: 14px 20px; cursor: pointer; font-weight: 600; co
 pre.letter { white-space: pre-wrap; font-family: var(--font); font-size: 14px; background: #fbfaf7; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 0; max-height: 460px; overflow: auto; }
 
 .upload-drop { border: 2px dashed #cfc9bc; border-radius: 14px; padding: 28px; text-align: center; background: #fbfaf7; }
-.error { background: var(--red-soft); color: var(--red); padding: 10px 14px; border-radius: 10px; font-size: 14px; margin-top: 12px; }
+.error { background: var(--red-soft); color: var(--red); padding: 12px 14px; border-radius: 10px; font-size: 14px; margin-top: 12px; line-height: 1.45; }
+.error-detail { margin-top: 6px; font-size: 12px; color: #8a3b33; opacity: 0.85; word-break: break-word; }
 .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
 .spinner.dark { border-color: rgba(0,0,0,.15); border-top-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }

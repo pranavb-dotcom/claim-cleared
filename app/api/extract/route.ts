@@ -20,6 +20,6 @@ export async function POST(req: Request) {
     return Response.json({ policy, pdf: b64 });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: friendlyError(e, "Couldn't read that policy. Make sure it is the full policy wording, not just the schedule.") }, { status: 500 });
+    return Response.json(friendlyError(e, "We couldn't read this policy. Check that it's the full policy wording, not just the schedule, and try again."), { status: 500 });
   }
 }

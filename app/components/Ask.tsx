@@ -54,7 +54,7 @@ export default function Ask({ policy, getPdf, ai }: { policy: PolicyFacts; getPd
         body: JSON.stringify({ pdf, question: q, history: msgs.map(({ role, content }) => ({ role, content })) }),
       });
       const data = await r.json();
-      setMsgs([...next, { role: "assistant", content: data.answer ?? data.error ?? "Something went wrong." }]);
+      setMsgs([...next, { role: "assistant", content: data.answer ?? (data.error ? data.error + (data.detail ? `\n\nTechnical detail: ${data.detail}` : "") : "Something went wrong.") }]);
     } catch {
       setMsgs([...next, { role: "assistant", content: "Couldn't reach the server. Please try again." }]);
     } finally {

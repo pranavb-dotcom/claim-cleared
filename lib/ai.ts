@@ -29,11 +29,13 @@ export function askPolicy(pdfBase64: string, question: string, history: { role: 
   return provider() === "gemini" ? askPolicyGemini(pdfBase64, question, history) : askPolicyClaude(pdfBase64, question, history);
 }
 
-/** Friendly message for the free tier's rate limits. */
+/** Plain-language message, plus the technical reason so problems can be diagnosed. */
 export function friendlyError(e: unknown, fallback: string) {
-  const msg = e instanceof Error ? e.message : String(e);
-  if (/429|RESOURCE_EXHAUSTED|rate/i.test(msg)) {
-    return "Lots of people are using Claim Cleared right now and the free AI limit was reached. Please try again in a minute.";
-  }
-  return fallback;
+  const raw = e instanceof Error ? e.message : String(e);
+  const busy = /\b429\b|RESOURCE_EXHAUSTED/i.test(raw);
+  const detail = raw.replace(/key=[^&\s"]+/gi, "key=…").replace(/\s+/g, " ").slice(0, 240);
+  return {
+    error: busy ? "The free AI service has hit its limit for the moment. Please wait a minute and try again." : fallback,
+    detail,
+  };
 }

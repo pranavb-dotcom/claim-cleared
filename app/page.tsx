@@ -31,6 +31,7 @@ export default function Home() {
   const [provider, setProvider] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function Home() {
 
   async function upload(file: File) {
     setError(null);
+    setErrorDetail(null);
     if (file.type !== "application/pdf") return setError("Please choose a PDF of your policy wording.");
     if (file.size > 4 * 1024 * 1024) return setError("That PDF is over 4 MB. Try the policy wording without scanned pages.");
     setBusy(true);
@@ -61,7 +63,10 @@ export default function Home() {
       fd.append("file", file);
       const r = await fetch("/api/extract", { method: "POST", body: fd });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Couldn't read that policy.");
+      if (!r.ok) {
+        setErrorDetail(d.detail ?? null);
+        throw new Error(d.error || "Couldn't read that policy.");
+      }
       setPolicy(d.policy);
       setPdf(d.pdf);
       setTab("policy");
@@ -126,7 +131,12 @@ export default function Home() {
                 </p>
               )}
               {ai && provider !== "gemini" && <p className="fine">Your PDF is read once to answer you and is not stored.</p>}
-              {error && <div className="error">{error}</div>}
+              {error && (
+                <div className="error">
+                  {error}
+                  {errorDetail && <div className="error-detail">Technical detail: {errorDetail}</div>}
+                </div>
+              )}
             </div>
             <div className="hero-card num" aria-label="Example">
               <div className="label">Example · appendix surgery, room above limit</div>
@@ -188,7 +198,12 @@ export default function Home() {
               )}
             </div>
           </div>
-          {error && <div className="error">{error}</div>}
+          {error && (
+                <div className="error">
+                  {error}
+                  {errorDetail && <div className="error-detail">Technical detail: {errorDetail}</div>}
+                </div>
+              )}
           <nav className="tabs" role="tablist">
             {TABS.map((t) => (
               <button key={t.key} role="tab" className="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}>
