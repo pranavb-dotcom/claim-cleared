@@ -1,4 +1,4 @@
-import { askPolicy, hasKey } from "@/lib/claude";
+import { askPolicy, hasKey, friendlyError } from "@/lib/ai";
 
 export const maxDuration = 60;
 
@@ -13,6 +13,6 @@ export async function POST(req: Request) {
     return Response.json({ answer });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: "Something went wrong answering that. Please try again." }, { status: 500 });
+    return Response.json({ error: friendlyError(e, "Something went wrong answering that. Please try again.") }, { status: 500 });
   }
 }

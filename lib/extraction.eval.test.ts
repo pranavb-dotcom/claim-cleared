@@ -1,9 +1,9 @@
 // Accuracy check for the AI policy reader. Sends public/sample-policy.pdf to the model and
 // compares each extracted rule with the hand-checked answers in lib/sample-policy.ts.
-// Needs ANTHROPIC_API_KEY. Run: npm run eval
+// Needs GEMINI_API_KEY (free) or ANTHROPIC_API_KEY. Run: npm run eval
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { extractPolicy } from "./claude";
+import { extractPolicy } from "./ai";
 import { SAMPLE_POLICY } from "./sample-policy";
 import type { PolicyFacts } from "./types";
 
@@ -19,7 +19,7 @@ const norm = (v: unknown): unknown => {
   return v;
 };
 
-describe.skipIf(!process.env.ANTHROPIC_API_KEY)("policy extraction", () => {
+describe.skipIf(!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY)("policy extraction", () => {
   it("reads the sample policy correctly", async () => {
     const pdf = readFileSync("public/sample-policy.pdf").toString("base64");
     const got: PolicyFacts = await extractPolicy(pdf);

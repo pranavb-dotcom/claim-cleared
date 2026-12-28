@@ -1,11 +1,11 @@
-import { extractPolicy, hasKey } from "@/lib/claude";
+import { extractPolicy, hasKey, friendlyError } from "@/lib/ai";
 
 export const maxDuration = 60;
 const MAX_BYTES = 4 * 1024 * 1024; // Vercel limits request bodies to 4.5 MB
 
 export async function POST(req: Request) {
   if (!hasKey()) {
-    return Response.json({ error: "Uploading your own policy needs an Anthropic API key on the server. Try the sample policy instead." }, { status: 503 });
+    return Response.json({ error: "Uploading your own policy needs an AI key on the server. Try the sample policy instead." }, { status: 503 });
   }
   const form = await req.formData();
   const file = form.get("file");
@@ -20,6 +20,6 @@ export async function POST(req: Request) {
     return Response.json({ policy, pdf: b64 });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: "Couldn't read that policy. Make sure it is the full policy wording, not just the schedule." }, { status: 500 });
+    return Response.json({ error: friendlyError(e, "Couldn't read that policy. Make sure it is the full policy wording, not just the schedule.") }, { status: 500 });
   }
 }

@@ -28,6 +28,7 @@ export default function Home() {
   const [pdf, setPdf] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("policy");
   const [ai, setAi] = useState(false);
+  const [provider, setProvider] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -35,7 +36,10 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/status")
       .then((r) => r.json())
-      .then((d) => setAi(Boolean(d.ai)))
+      .then((d) => {
+        setAi(Boolean(d.ai));
+        setProvider(d.provider ?? null);
+      })
       .catch(() => setAi(false));
   }, []);
 
@@ -116,7 +120,12 @@ export default function Home() {
                 </button>
               </div>
               {!ai && <p className="fine">Uploading needs the AI key set up on the server. The sample policy works fully without it.</p>}
-              {ai && <p className="fine">Your PDF is read once to answer you and is not stored.</p>}
+              {ai && provider === "gemini" && (
+                <p className="fine">
+                  Claim Cleared doesn&apos;t store your PDF. It is read by Google Gemini&apos;s free tier, and Google may use free-tier inputs to improve its products, so upload the policy wording rather than pages with your name, address or ID numbers.
+                </p>
+              )}
+              {ai && provider !== "gemini" && <p className="fine">Your PDF is read once to answer you and is not stored.</p>}
               {error && <div className="error">{error}</div>}
             </div>
             <div className="hero-card num" aria-label="Example">

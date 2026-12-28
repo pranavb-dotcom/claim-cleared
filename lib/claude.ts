@@ -4,7 +4,7 @@ import type { PolicyFacts } from "./types";
 
 export const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
-export function hasKey() {
+export function hasClaudeKey() {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
@@ -47,9 +47,9 @@ export const PolicyFactsSchema = z.object({
   exclusions: fact(z.array(z.string())),
 });
 
-const jsonSchema = z.toJSONSchema(PolicyFactsSchema, { target: "draft-7" }) as Record<string, unknown>;
+export const jsonSchema = z.toJSONSchema(PolicyFactsSchema, { target: "draft-7" }) as Record<string, unknown>;
 
-const EXTRACT_SYSTEM = `You read Indian health insurance policy documents and record the rules that decide how much a claim pays.
+export const EXTRACT_SYSTEM = `You read Indian health insurance policy documents and record the rules that decide how much a claim pays.
 
 Rules:
 - Use only what the document says. Never fill a value from general knowledge of other policies.
@@ -62,7 +62,7 @@ Rules:
 - exclusions: plain-English summaries, at most 12.
 - meta.isDemo: false.`;
 
-export async function extractPolicy(pdfBase64: string): Promise<PolicyFacts> {
+export async function extractPolicyClaude(pdfBase64: string): Promise<PolicyFacts> {
   const res = await client().messages.create({
     model: MODEL,
     max_tokens: 4096,
@@ -91,7 +91,7 @@ export async function extractPolicy(pdfBase64: string): Promise<PolicyFacts> {
   return { ...parsed, meta: { ...parsed.meta, isDemo: false } } as PolicyFacts;
 }
 
-const ASK_SYSTEM = `You help a policyholder in India understand their own health insurance policy, which is attached.
+export const ASK_SYSTEM = `You help a policyholder in India understand their own health insurance policy, which is attached.
 
 - Answer only from the attached policy. If it doesn't say, say so plainly.
 - Write in plain, short sentences a non-expert understands. Use rupees.
@@ -100,7 +100,7 @@ const ASK_SYSTEM = `You help a policyholder in India understand their own health
 - Do not give medical or legal advice, and do not tell the user what to buy. You explain what this policy says.
 - Reply in the language the user writes in (English or Hindi).`;
 
-export async function askPolicy(pdfBase64: string, question: string, history: { role: "user" | "assistant"; content: string }[]) {
+export async function askPolicyClaude(pdfBase64: string, question: string, history: { role: "user" | "assistant"; content: string }[]) {
   const res = await client().messages.create({
     model: MODEL,
     max_tokens: 1024,

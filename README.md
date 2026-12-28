@@ -60,12 +60,12 @@ Reported cases lean towards policyholder wins, so these are signals, not odds. M
 ## How it works
 
 ```
-PDF ──► Claude (reads policy into a fixed schema, every field with a cited clause)
+PDF ──► LLM: Gemini or Claude (reads policy into a fixed schema, every field with a cited clause)
             │
             ▼
        PolicyFacts ──► Claim engine (plain TypeScript, no AI) ──► estimate + reasons
             │
-            └──► Ask: Claude answers from the PDF, citing sections
+            └──► Ask: the LLM answers from the PDF, citing sections
 ```
 
 Design decisions:
@@ -74,18 +74,19 @@ Design decisions:
 - **Every rule carries its source.** Each extracted value has a section, page and short quote. The UI shows it in one tap, so users can check the policy instead of trusting the app.
 - **Unclear beats wrong.** If the policy doesn't state a rule, the model marks it "unclear" rather than guessing from other policies.
 - **Letters are templates, not generated text.** Complaint letters must not invent facts, so they're filled from what the user types.
-- **Private by default.** The uploaded PDF is never stored. Complaint details never leave the browser.
+- **Private by default.** The uploaded PDF is never stored by the app. Complaint details never leave the browser. The free Gemini tier may use inputs to improve Google's products, so the upload screen asks users to share the policy wording, not personal pages.
 - **Works without a key.** With no API key, the app runs in demo mode on a fictional sample policy, so anyone can try every feature.
 
-Stack: Next.js (App Router, TypeScript), Anthropic Claude API (PDF input + tool use for structured output), Zod, Vitest.
+Stack: Next.js (App Router, TypeScript), Google Gemini API (free tier, PDF input + JSON output) with Anthropic Claude as an alternative provider, Zod, Vitest.
 
 ## Quality checks
 
 | Check | Command | Result |
 |---|---|---|
 | Claim engine unit tests (proportionate deduction, ICU, waiting periods, portability, co-pay, caps, deductible) | `npm test` | 14/14 passing |
+| Gemini provider tests with a fake API (JSON parsing, schema validation, retry, chat roles) | `npm test` | 4/4 passing |
 | Every citation in the sample policy is on the cited page of the PDF | `python3 scripts/check_citations.py` | 17/17 |
-| AI extraction accuracy on the sample policy, field by field | `npm run eval` (needs API key) | _run and fill in_ |
+| AI extraction accuracy on the sample policy, field by field | `npm run eval` (needs a Gemini or Anthropic key) | _run and fill in_ |
 
 ## Run it locally
 
@@ -93,7 +94,7 @@ Stack: Next.js (App Router, TypeScript), Anthropic Claude API (PDF input + tool 
 git clone https://github.com/<your-username>/claim-cleared.git
 cd claim-cleared
 npm install
-cp .env.example .env.local   # add your Anthropic API key to turn on uploads and Ask
+cp .env.example .env.local   # add a free Gemini API key to turn on uploads and Ask
 npm run dev                  # http://localhost:3000
 ```
 
@@ -103,7 +104,7 @@ Without a key, everything works on the sample policy.
 
 1. Push to GitHub.
 2. Import the repo at [vercel.com/new](https://vercel.com/new).
-3. Add the environment variable `ANTHROPIC_API_KEY` (optional; without it the site runs in demo mode).
+3. Add the environment variable `GEMINI_API_KEY`, using a free key from [aistudio.google.com](https://aistudio.google.com/apikey). Optional: without it the site runs in demo mode. `ANTHROPIC_API_KEY` also works if you prefer Claude.
 
 ## Limitations and next steps
 
