@@ -2,6 +2,11 @@
 import type { Fact, PolicyFacts } from "@/lib/types";
 import { describeLimit, inr } from "@/lib/engine";
 import CiteChip from "./CiteChip";
+import { useState } from "react";
+import { keyDates, tips } from "@/lib/tips";
+import { verdict } from "@/lib/verdict";
+import ShareActions from "./ShareActions";
+import { formatDate, isoYearsAgo, type Tab } from "./shared";
 
 type Row = {
   name: string;
@@ -152,10 +157,37 @@ export function watchList(p: PolicyFacts) {
   return items.slice(0, 3);
 }
 
-export default function PolicyView({ policy }: { policy: PolicyFacts }) {
+function VerdictCard({ policy, onOpen }: { policy: PolicyFacts; onOpen: (t: Tab) => void }) {
+  const v = verdict(policy);
+  return (
+    <section className={`card verdict verdict-${v.level}`}>
+      <div className="verdict-main">
+        <div className="legend" style={{ marginTop: 0 }}>Your policy in 30 seconds</div>
+        <h3>{v.headline}</h3>
+        <p>
+          Covers up to <strong>{inr(policy.sumInsured.value)}</strong> a year.
+          {v.catches.length > 0 ? <> Watch out for: {v.catches.join("; ")}.</> : " No major catches found in its rules."}
+        </p>
+        {v.unclearCount > 0 && (
+          <p className="fine" style={{ marginTop: 4 }}>
+            {v.unclearCount} rule{v.unclearCount > 1 ? "s aren't" : " isn't"} stated clearly in this document, marked &quot;Not clear in policy&quot; below. Confirm {v.unclearCount > 1 ? "them" : "it"} with your insurer.
+          </p>
+        )}
+      </div>
+      <div className="verdict-actions">
+        <button className="btn primary small" onClick={() => onOpen("hospital")}>At the hospital now? →</button>
+        <button className="btn ghost small" onClick={() => onOpen("estimate")}>Estimate a hospital bill</button>
+        <ShareActions policy={policy} compact />
+      </div>
+    </section>
+  );
+}
+
+export default function PolicyView({ policy, onOpen }: { policy: PolicyFacts; onOpen: (t: Tab) => void }) {
   const w = watchList(policy);
   return (
     <div>
+      <VerdictCard policy={policy} onOpen={onOpen} />
       {w.length > 0 && (
         <>
           <div className="legend" style={{ marginBottom: 10 }}>Most likely to cost you money</div>
@@ -169,6 +201,8 @@ export default function PolicyView({ policy }: { policy: PolicyFacts }) {
           </div>
         </>
       )}
+      <Guidance policy={policy} />
+      <div className="legend" style={{ marginBottom: 10 }}>Every rule in your policy</div>
       <div className="card rules">
         {rows(policy).map((r) => (
           <div className="rule" key={r.name}>
@@ -195,5 +229,106 @@ export default function PolicyView({ policy }: { policy: PolicyFacts }) {
       </div>
       <p className="fine">Tap a section number to see the exact wording. Always check the clause before relying on it.</p>
     </div>
+  );
+}
+
+function Guidance({ policy }: { policy: PolicyFacts }) {
+  const fromSchedule = policy.schedule?.policyStart;
+  const [start, setStart] = useState(fromSchedule ?? isoYearsAgo(1));
+  const [ported, setPorted] = useState(0);
+  const members = policy.schedule?.members ?? [];
+  const cp = policy.copay.value;
+  const { dos, donts } = tips(policy);
+  const dates = start ? keyDates(policy, start, ported) : [];
+  const today = new Date();
+  return (
+    <section className="guidance">
+      <div className="legend" style={{ marginBottom: 10 }}>What this means for you</div>
+      <div className="card pad dates">
+        <div className="dates-head">
+          <div>
+            <h3>Your key dates</h3>
+            <p>{fromSchedule && start === fromSchedule ? "From the start date in your policy schedule." : "When each waiting period ends for you. Enter the date your cover first started."}</p>
+          </div>
+          <div className="dates-inputs">
+            <div className="field">
+              <label htmlFor="pstart">Policy started on</label>
+              <input id="pstart" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="pport">Months ported from an earlier insurer</label>
+              <input id="pport" inputMode="numeric" value={ported} onChange={(e) => setPorted(Math.max(0, Number(e.target.value.replace(/[^0-9]/g, "")) || 0))} />
+            </div>
+          </div>
+        </div>
+        <ul className="date-list">
+          {dates.map((d) => {
+            const done = d.date <= today;
+            return (
+              <li key={d.label} className={done ? "done" : ""}>
+                <span className="dot" aria-hidden />
+                <span className="when num">{formatDate(d.date)}</span>
+                <span className="what">
+                  {d.label}
+                  <span className="state">{done ? "Covered now" : "Not yet"}</span>
+                </span>
+                <CiteChip cite={d.cite} />
+              </li>
+            );
+          })}
+        </ul>
+        {members.length > 0 && (
+          <div className="members">
+            <div className="legend">Who&apos;s covered</div>
+            <ul>
+              {members.map((m) => {
+                const copay = cp.percent > 0 && !policy.copay.unclear && (cp.minAge === undefined || (m.age !== undefined && m.age >= cp.minAge));
+                return (
+                  <li key={m.name + (m.age ?? "")}>
+                    <b>{m.name}</b>
+                    {m.age !== undefined && <span className="age">{m.age} yrs</span>}
+                    <span className={copay ? "member-note warn" : "member-note"}>
+                      {copay ? `${cp.percent}% co-payment on every claim` : cp.percent > 0 && m.age === undefined ? "Age not shown: co-payment may apply" : "No co-payment"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+      <div className="dodont">
+        <div className="card pad">
+          <h3 className="do-h">Do</h3>
+          <ul className="tips">
+            {dos.map((t) => (
+              <li key={t.title}>
+                <span className="mark do" aria-hidden>✓</span>
+                <div>
+                  <b>{t.title}</b>
+                  <p>{t.detail}</p>
+                  <CiteChip cite={t.cite} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="card pad">
+          <h3 className="dont-h">Don&apos;t</h3>
+          <ul className="tips">
+            {donts.map((t) => (
+              <li key={t.title}>
+                <span className="mark dont" aria-hidden>✕</span>
+                <div>
+                  <b>{t.title}</b>
+                  <p>{t.detail}</p>
+                  <CiteChip cite={t.cite} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
   );
 }

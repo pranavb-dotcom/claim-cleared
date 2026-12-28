@@ -26,12 +26,35 @@ export interface SubLimit {
   per: string; // "per eye", "per knee", "per policy year"
 }
 
+/** A person covered by the policy, as listed in its schedule. */
+export interface Member {
+  name: string;
+  relation?: string;
+  age?: number;
+}
+
+/** Details from the policy schedule or card. Policy wordings often have none of these. */
+export interface Schedule {
+  policyNumber?: string;
+  policyStart?: string; // yyyy-mm-dd, start of continuous cover with this insurer
+  members?: Member[];
+  helpline?: string;
+  claimsEmail?: string;
+}
+
+/** A file sent to the AI: a PDF or a photo, base64-encoded. */
+export interface DocPart {
+  mimeType: string;
+  data: string;
+}
+
 export interface PolicyFacts {
   meta: {
     policyName: string;
     insurer: string;
     isDemo: boolean;
   };
+  schedule?: Schedule;
   sumInsured: Fact<number>;
   roomRent: Fact<Limit>;
   icuLimit: Fact<Limit>;
@@ -110,4 +133,21 @@ export interface Estimate {
   blockers: Issue[]; // rules that stop the claim entirely
   cuts: Issue[]; // rules that reduce the payout
   warnings: Issue[]; // things to check before admission
+}
+
+/** What the AI reads from a photo or PDF of a hospital estimate. */
+export interface BillReading {
+  days: number;
+  dayCare: boolean;
+  roomRentPerDay: number;
+  icuDays: number;
+  icuRentPerDay: number;
+  doctorAndSurgery: number;
+  otAndNursing: number;
+  medicines: number;
+  consumables: number;
+  implants: number;
+  diagnostics: number;
+  hospitalName: string;
+  treatment: string;
 }

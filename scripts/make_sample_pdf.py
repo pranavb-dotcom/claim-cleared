@@ -41,6 +41,10 @@ story += [
     p("Policy Schedule", H),
 ]
 sched = [
+    ["Policy number", "ASB-2024-000123"],
+    ["Date of first inception", "01/04/2024 (continuous cover since this date)"],
+    ["Insured persons (age)", "Self (34), Spouse (32), Father (63)"],
+    ["Claims helpline (24x7)", "1800 000 0000 (sample number)"],
     ["Policy type", "Individual / Family Floater indemnity health insurance"],
     ["Sum Insured (per policy year, floater)", "Rs 5,00,000"],
     ["Deductible", "Deductible: Nil"],
@@ -49,7 +53,7 @@ sched = [
     ["Add-ons opted", "None"],
     ["Policy period", "One year, renewable for life"],
 ]
-sched[1][1] = "Sum Insured (per policy year, floater): Rs 5,00,000"
+sched[5][1] = "Sum Insured (per policy year, floater): Rs 5,00,000"
 t = Table(sched, colWidths=[62 * mm, 108 * mm])
 t.setStyle(TableStyle([
     ("FONT", (0, 0), (-1, -1), "Helvetica", 9.4),

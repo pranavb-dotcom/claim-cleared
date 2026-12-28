@@ -41,26 +41,32 @@ Reported cases lean towards policyholder wins, so these are signals, not odds. M
 
 ## What it does
 
-**1. Your policy, in plain words.** The 16 rules that decide what gets paid, each linked to its section and page, with the three most likely to cost you money at the top.
+Upload the policy as a PDF, or as up to 10 photos of its pages, schedule or card. It's remembered on your device only, so next time there's nothing to upload.
+
+**1. Your policy in 30 seconds.** A plain verdict ("Basic cover: several rules can cut what you're paid") with the catches listed, then the dates each waiting period ends for you, who in the family is covered and who pays a co-payment, and do's and don'ts written from your own policy. Below that, all 16 rules, each linked to its section and page. The start date and family members are filled in from the policy schedule automatically.
 
 ![Policy summary](docs/2_policy.png)
 
-**2. Estimate a hospital bill.** Enter a quote (or start from a typical appendix surgery, cataract, knee replacement or dengue bill). See what the policy pays, what you pay, and which rule takes each rupee. The calculation follows IRDAI's rules on proportionate deduction: it applies only to doctor, surgery, OT and nursing charges, never to medicines, implants, diagnostics or ICU, and not at all in hospitals with flat pricing.
+**2. At the hospital.** Four steps for the moment that matters: tell the insurer (with a tap-to-call helpline), choose a room within your limit, ask for cashless treatment, and collect the right paperwork, with a calendar reminder for the document deadline. One tap sends all of it to family on WhatsApp, or prints it as a one-page card for the admission desk.
+
+![At the hospital](docs/6_hospital.png)
+
+**3. Estimate a hospital bill.** Upload a photo of the hospital's estimate and the amounts fill in by themselves, or start from a typical bill. Pick which family member is the patient. See what the policy pays, what you pay, and which rule takes each rupee. The calculation follows IRDAI's rules on proportionate deduction: it applies only to doctor, surgery, OT and nursing charges, never to medicines, implants, diagnostics or ICU, and not at all in hospitals with flat pricing.
 
 ![Estimator](docs/3_estimate.png)
 
-**3. Ask a question.** "Is my mother's cataract surgery covered?" Answers come only from your policy and quote the section they rely on. English or Hindi.
+**4. Ask a question.** "Is my mother's cataract surgery covered?" Answers come only from your policy, quote the section they rely on, and agree with the estimator because both use the same extracted rules. English, Hindi or Hinglish.
 
 ![Ask](docs/4_ask.png)
 
-**4. Claim rejected?** Pick the reason the insurer gave. See what it means, what to check, what to ask for, and how similar disputes went. Get ready-to-send letters for the insurer's grievance officer, IRDAI's Bima Bharosa portal and the Insurance Ombudsman.
+**5. Claim rejected?** Pick the reason the insurer gave. See what it means, what to check, what to ask for, and how similar disputes went. Get ready-to-send letters for the insurer's grievance officer, IRDAI's Bima Bharosa portal and the Insurance Ombudsman, plus calendar reminders for the 30-day and one-year Ombudsman deadlines.
 
 ![Rejection helper](docs/5_appeal.png)
 
 ## How it works
 
 ```
-PDF ──► LLM: Gemini or Claude (reads policy into a fixed schema, every field with a cited clause)
+PDF or photos ──► LLM: Gemini or Claude (reads policy into a fixed schema, every field with a cited clause)
             │
             ▼
        PolicyFacts ──► Claim engine (plain TypeScript, no AI) ──► estimate + reasons
@@ -74,7 +80,8 @@ Design decisions:
 - **Every rule carries its source.** Each extracted value has a section, page and short quote. The UI shows it in one tap, so users can check the policy instead of trusting the app.
 - **Unclear beats wrong.** If the policy doesn't state a rule, the model marks it "unclear" rather than guessing from other policies.
 - **Letters are templates, not generated text.** Complaint letters must not invent facts, so they're filled from what the user types.
-- **Private by default.** The uploaded PDF is never stored by the app. Complaint details never leave the browser. The free Gemini tier may use inputs to improve Google's products, so the upload screen asks users to share the policy wording, not personal pages.
+- **Plain code for anything that must be right every time.** The verdict, the tips, the key dates, the family message and the hospital card are all built from the extracted rules by code, not written by the AI, and a rule the policy doesn't state clearly is never used in them.
+- **Private by default.** Uploads are never stored on the server. The policy is remembered only in the user's own browser (IndexedDB), and can be forgotten in one tap. Complaint details never leave the browser. The free Gemini tier may use inputs to improve Google's products, so the upload screen asks users to share the policy wording, not personal pages.
 - **Works without a key.** With no API key, the app runs in demo mode on a fictional sample policy, so anyone can try every feature.
 
 Stack: Next.js (App Router, TypeScript), Google Gemini API (free tier, PDF input + JSON output) with Anthropic Claude as an alternative provider, Zod, Vitest.
@@ -83,9 +90,13 @@ Stack: Next.js (App Router, TypeScript), Google Gemini API (free tier, PDF input
 
 | Check | Command | Result |
 |---|---|---|
-| Claim engine unit tests (proportionate deduction, ICU, waiting periods, portability, co-pay, caps, deductible) | `npm test` | 14/14 passing |
-| Gemini provider tests with a fake API (JSON parsing, schema validation, retry, model fallback, overload retry, error messages) | `npm test` | 11/11 passing |
+| Claim engine (proportionate deduction, ICU, waiting periods, portability, co-pay, caps, deductible, unclear rules) | `npm test` | 16/16 passing |
+| Tips and key dates | `npm test` | 6/6 passing |
+| AI providers with a fake API (JSON parsing, schema validation, retry, photos, bill reading, model fallback, overload retry) | `npm test` | 16/16 passing |
+| Verdict, family message, calendar files, schedule and bill clean-up, upload checks | `npm test` | 20/20 passing |
+| API routes with a fake AI (uploads, questions, estimates, errors) | `npm test` | 10/10 passing |
 | Every citation in the sample policy is on the cited page of the PDF | `python3 scripts/check_citations.py` | 17/17 |
+| Browser run-through of every feature, in demo mode and with a fake AI (upload, remember, ask, read estimate, share, print, reminders, phone layout) | Playwright | 41/41 |
 | AI extraction accuracy on the sample policy, field by field | `npm run eval` (needs a Gemini or Anthropic key) | _run and fill in_ |
 
 ## Run it locally
@@ -111,7 +122,7 @@ Without a key, everything works on the sample policy.
 - Built for Indian retail indemnity health policies. Group (employer) policies and top-ups vary more.
 - Scanned PDFs work only as well as the model can read them.
 - Estimates use the policy's rules, not the insurer's internal pricing lists, so a real settlement can differ.
-- Next: user testing with 15–20 policyholders, Hindi interface, comparing two policies side by side, and reading a hospital's final bill directly.
+- Next: user testing with 15–20 policyholders, a Hindi interface, checking a final bill and settlement letter for wrongful deductions, a verified library of popular policies, and comparing two policies side by side.
 
 ## Disclaimer
 

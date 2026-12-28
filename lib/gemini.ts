@@ -1,11 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
-import type { PolicyFacts } from "./types";
-import {
-  ASK_SYSTEM,
-  EXTRACT_SYSTEM,
-  jsonSchema,
-  PolicyFactsSchema,
-} from "./claude";
+import type { BillReading, DocPart, PolicyFacts } from "./types";
+import { ASK_SYSTEM, BILL_SYSTEM, billJsonSchema, EXTRACT_SYSTEM, factsText, parseBill, parsePolicy, policyJsonSchema } from "./schema";
 
 // Google Gemini, used by default because its API has a free tier.
 // Google renames and retires models often, and free-tier quotas differ by model, so the app
@@ -101,75 +96,48 @@ function parseJson(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-const SCHEMA_FOR_PROMPT = JSON.stringify(jsonSchema);
+const docParts = (docs: DocPart[]) => docs.map((d) => ({ inlineData: { mimeType: d.mimeType, data: d.data } }));
 
-export async function extractPolicyGemini(
-  pdfBase64: string,
-): Promise<PolicyFacts> {
+/** Asks for JSON matching a schema; if the first answer doesn't fit, asks once more with the error. */
+async function structured<T>(docs: DocPart[], system: string, ask: string, schema: Record<string, unknown>, parse: (raw: unknown) => T, what: string): Promise<T> {
   let lastError = "";
-  // One retry: if the first reply doesn't match the schema, tell the model what was wrong.
   for (let attempt = 0; attempt < 2; attempt++) {
     const instruction =
-      "Record this policy's rules as a single JSON object that matches this JSON Schema exactly:\n" +
-      SCHEMA_FOR_PROMPT +
-      (lastError
-        ? `\n\nYour previous answer was invalid: ${lastError}. Fix it.`
-        : "");
+      `${ask} Reply with a single JSON object that matches this JSON Schema exactly:\n` +
+      JSON.stringify(schema) +
+      (lastError ? `\n\nYour previous answer was invalid: ${lastError}. Fix it.` : "");
     const res = await generate({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
-            { text: instruction },
-          ],
-        },
-      ],
-      config: {
-        systemInstruction: EXTRACT_SYSTEM,
-        responseMimeType: "application/json",
-        temperature: 0,
-      },
+      contents: [{ role: "user", parts: [...docParts(docs), { text: instruction }] }],
+      config: { systemInstruction: system, responseMimeType: "application/json", temperature: 0 },
     });
     try {
-      const parsed = PolicyFactsSchema.parse(parseJson(res.text ?? ""));
-      return {
-        ...parsed,
-        meta: { ...parsed.meta, isDemo: false },
-      } as PolicyFacts;
+      return parse(parseJson(res.text ?? ""));
     } catch (e) {
       lastError = e instanceof Error ? e.message.slice(0, 800) : "invalid JSON";
     }
   }
-  throw new Error(
-    "The model's answer did not match the policy format: " + lastError,
-  );
+  throw new Error(`The model's answer did not match the ${what} format: ` + lastError);
+}
+
+export function extractPolicyGemini(docs: DocPart[]): Promise<PolicyFacts> {
+  return structured(docs, EXTRACT_SYSTEM, "Record this policy's rules.", policyJsonSchema, parsePolicy, "policy");
+}
+
+export function readBillGemini(docs: DocPart[]): Promise<BillReading> {
+  return structured(docs, BILL_SYSTEM, "Record this hospital estimate's amounts.", billJsonSchema, parseBill, "bill");
 }
 
 export async function askPolicyGemini(
-  pdfBase64: string,
+  docs: DocPart[],
   question: string,
   history: { role: "user" | "assistant"; content: string }[],
+  facts?: PolicyFacts,
 ) {
   const res = await generate({
     contents: [
-      {
-        role: "user",
-        parts: [
-          { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
-          { text: "This is my policy." },
-        ],
-      },
-      {
-        role: "model",
-        parts: [{ text: "Thanks. What would you like to know about it?" }],
-      },
-      ...history
-        .slice(-6)
-        .map((m) => ({
-          role: m.role === "assistant" ? "model" : "user",
-          parts: [{ text: m.content }],
-        })),
+      { role: "user", parts: [...docParts(docs), { text: "This is my policy. " + factsText(facts) }] },
+      { role: "model", parts: [{ text: "Thanks. What would you like to know about it?" }] },
+      ...history.slice(-6).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
       { role: "user", parts: [{ text: question }] },
     ],
     config: { systemInstruction: ASK_SYSTEM, temperature: 0.2 },

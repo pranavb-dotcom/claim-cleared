@@ -13,7 +13,7 @@ const GENERIC = [
   "Are consumables like gloves and PPE kits paid?",
 ];
 
-export default function Ask({ policy, getPdf, ai }: { policy: PolicyFacts; getPdf: () => Promise<string | null>; ai: boolean }) {
+export default function Ask({ policy, getDocs, ai }: { policy: PolicyFacts; getDocs: () => Promise<File[] | null>; ai: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,16 +47,19 @@ export default function Ask({ policy, getPdf, ai }: { policy: PolicyFacts; getPd
     }
     setBusy(true);
     try {
-      const pdf = await getPdf();
-      const r = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdf, question: q, history: msgs.map(({ role, content }) => ({ role, content })) }),
-      });
-      const data = await r.json();
+      const docs = await getDocs();
+      if (!docs) throw new Error("no-docs");
+      const fd = new FormData();
+      for (const f of docs) fd.append("file", f, f.name);
+      fd.append("question", q);
+      fd.append("facts", JSON.stringify(policy));
+      fd.append("history", JSON.stringify(msgs.map(({ role, content }) => ({ role, content }))));
+      const r = await fetch("/api/ask", { method: "POST", body: fd });
+      const data = await r.json().catch(() => ({}));
       setMsgs([...next, { role: "assistant", content: data.answer ?? (data.error ? data.error + (data.detail ? `\n\nTechnical detail: ${data.detail}` : "") : "Something went wrong.") }]);
-    } catch {
-      setMsgs([...next, { role: "assistant", content: "Couldn't reach the server. Please try again." }]);
+    } catch (e) {
+      const noDocs = e instanceof Error && e.message === "no-docs";
+      setMsgs([...next, { role: "assistant", content: noDocs ? "The policy file isn't available on this device any more. Please upload it again to ask questions." : "Couldn't reach the server. Please try again." }]);
     } finally {
       setBusy(false);
     }

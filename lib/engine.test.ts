@@ -130,4 +130,19 @@ describe("estimateClaim", () => {
     });
     expect([e.totalBill, e.payable, e.outOfPocket]).toEqual([132000, 88875, 43125]);
   });
+
+  it("never rejects a claim because of a rule the policy doesn't state clearly", () => {
+    const p = withPolicy({ dayCareCovered: { value: false, unclear: true }, maternity: { value: { covered: false }, unclear: true } });
+    const cataract = estimateClaim(p, { ...base, dayCare: true, treatment: { kind: "listed", condition: "Cataract" } });
+    expect(cataract.blockers).toHaveLength(0);
+    expect(cataract.payable).toBeGreaterThan(0);
+    expect(cataract.warnings.some((w) => w.title.includes("Day care"))).toBe(true);
+    const baby = estimateClaim(p, { ...base, treatment: { kind: "maternity" } });
+    expect(baby.status).not.toBe("not-covered");
+  });
+
+  it("still rejects when the policy clearly says day care isn't covered", () => {
+    const p = withPolicy({ dayCareCovered: { value: false } });
+    expect(estimateClaim(p, { ...base, dayCare: true }).status).toBe("not-covered");
+  });
 });

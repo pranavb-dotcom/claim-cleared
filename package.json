@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run lib/engine.test.ts lib/gemini.test.ts",
+    "test": "vitest run --exclude lib/extraction.eval.test.ts",
     "eval": "vitest run lib/extraction.eval.test.ts",
     "sample-pdf": "python3 scripts/make_sample_pdf.py"
   },

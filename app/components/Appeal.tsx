@@ -2,6 +2,51 @@
 import { useMemo, useState } from "react";
 import type { PolicyFacts } from "@/lib/types";
 import { AppealInput, draftLetters, ESCALATION, REASONS, ReasonKey } from "@/lib/appeal";
+import { addDaysLocal, addYearsLocal, downloadIcs, type Reminder } from "@/lib/ics";
+import { formatDate } from "./shared";
+
+function Deadlines({ policyName }: { policyName: string }) {
+  const [sent, setSent] = useState("");
+  const [reply, setReply] = useState("");
+  const followUp = sent ? addDaysLocal(sent, 30) : null;
+  const lastDay = reply ? addYearsLocal(reply, 1) : null;
+  const reminders: Reminder[] = [];
+  if (followUp)
+    reminders.push({
+      title: "Insurer's 30 days are up: you can go to the Ombudsman",
+      date: followUp,
+      description: `You sent your grievance about ${policyName} on ${formatDate(addDaysLocal(sent, 0))}. If the insurer hasn't replied, or you disagree with its reply, you can now file a free complaint with the Insurance Ombudsman at cioins.co.in.`,
+      alarmDaysBefore: 1,
+    });
+  if (lastDay)
+    reminders.push({
+      title: "Last day to file with the Insurance Ombudsman",
+      date: lastDay,
+      description: `The Ombudsman accepts complaints within one year of the insurer's final reply (${formatDate(addDaysLocal(reply, 0))}). File at cioins.co.in before this date.`,
+      alarmDaysBefore: 30,
+    });
+  return (
+    <div className="card pad" style={{ marginTop: 20 }}>
+      <h3 style={{ fontSize: 20, marginBottom: 4 }}>Don&apos;t miss the deadlines</h3>
+      <p style={{ margin: "0 0 14px", color: "var(--ink-2)", fontSize: 15 }}>Enter the dates you know. We&apos;ll add reminders to your phone&apos;s calendar.</p>
+      <div className="row2">
+        <div className="field">
+          <label htmlFor="sent">Date you sent your grievance to the insurer</label>
+          <input id="sent" type="date" value={sent} onChange={(e) => setSent(e.target.value)} />
+          {followUp && <div className="hint">You can go to the Ombudsman from {formatDate(followUp)} if there&apos;s no reply.</div>}
+        </div>
+        <div className="field">
+          <label htmlFor="reply">Date of the insurer&apos;s final reply, if any</label>
+          <input id="reply" type="date" value={reply} onChange={(e) => setReply(e.target.value)} />
+          {lastDay && <div className="hint">File with the Ombudsman by {formatDate(lastDay)}.</div>}
+        </div>
+      </div>
+      <button className="btn ghost small" style={{ marginTop: 12 }} disabled={reminders.length === 0} onClick={() => downloadIcs(reminders, "ombudsman-reminders.ics")}>
+        Add {reminders.length > 1 ? "reminders" : "reminder"} to my calendar
+      </button>
+    </div>
+  );
+}
 
 const LETTERS = [
   { key: "insurer", label: "1. To the insurer" },
@@ -83,6 +128,8 @@ export default function Appeal({ policy }: { policy: PolicyFacts }) {
           </div>
         </div>
       </div>
+
+      <Deadlines policyName={policy.meta.policyName} />
 
       <div className="card pad" style={{ marginTop: 20 }}>
         <h3 style={{ fontSize: 20, marginBottom: 4 }}>Draft your complaint</h3>

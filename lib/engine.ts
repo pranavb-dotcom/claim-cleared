@@ -24,6 +24,9 @@ export function daysBetween(fromISO: string, toISO: string): number {
   return Math.round((b - a) / 86400000);
 }
 
+const UNCLEAR_NOTE =
+  "The policy doesn't state this clearly, so this estimate doesn't count it against you. Confirm with the insurer before admission.";
+
 /** Daily amount a limit allows, or null if there is no cap. */
 export function dailyCap(limit: Limit, sumInsured: number, categoryRent?: number): number | null {
   switch (limit.kind) {
@@ -100,7 +103,9 @@ export function estimateClaim(p: PolicyFacts, s: Scenario): Estimate {
 
   if (s.treatment.kind === "maternity") {
     const m = p.maternity.value;
-    if (!m.covered) {
+    if (p.maternity.unclear) {
+      warnings.push({ title: "Maternity cover isn't clear in this policy", detail: UNCLEAR_NOTE, cite: p.maternity.cite });
+    } else if (!m.covered) {
       blockers.push({ title: "Maternity is not covered", detail: "This policy excludes pregnancy and childbirth.", cite: p.maternity.cite });
     } else if (m.waitingMonths && monthsCovered < m.waitingMonths) {
       blockers.push({
@@ -126,11 +131,19 @@ export function estimateClaim(p: PolicyFacts, s: Scenario): Estimate {
   }
 
   if (s.dayCare && !p.dayCareCovered.value) {
-    blockers.push({
-      title: "Day care treatment is not covered",
-      detail: "This policy needs at least 24 hours in hospital.",
-      cite: p.dayCareCovered.cite,
-    });
+    if (p.dayCareCovered.unclear) {
+      warnings.push({
+        title: "Day care cover isn't clear in this policy",
+        detail: "Most Indian policies cover day care procedures such as cataract surgery. " + UNCLEAR_NOTE,
+        cite: p.dayCareCovered.cite,
+      });
+    } else {
+      blockers.push({
+        title: "Day care treatment is not covered",
+        detail: "This policy needs at least 24 hours in hospital.",
+        cite: p.dayCareCovered.cite,
+      });
+    }
   }
 
   // ---------- 2. Line by line, what the policy pays ----------
@@ -226,7 +239,9 @@ export function estimateClaim(p: PolicyFacts, s: Scenario): Estimate {
   if (consPaid < b.consumables) {
     cuts.push({
       title: "Consumables are not covered",
-      detail: "Gloves, masks, PPE kits and similar items are treated as non-medical and not paid.",
+      detail: p.consumablesCovered.unclear
+        ? "The policy doesn't say clearly whether gloves, masks and PPE kits are paid, so this estimate assumes they aren't. Check with the insurer."
+        : "Gloves, masks, PPE kits and similar items are treated as non-medical and not paid.",
       cite: p.consumablesCovered.cite,
       amount: b.consumables - consPaid,
     });

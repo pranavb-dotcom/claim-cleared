@@ -1,8 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
-import type { Bill, PolicyFacts, Scenario, Treatment } from "@/lib/types";
+import { useMemo, useRef, useState } from "react";
+import type { Bill, BillReading, PolicyFacts, Scenario, Treatment } from "@/lib/types";
 import { dailyCap, estimateClaim, inr } from "@/lib/engine";
+import { prepareFiles } from "@/lib/client/files";
 import CiteChip from "./CiteChip";
+import { isoYearsAgo, todayISO } from "./shared";
 
 type Preset = { name: string; treatment: (p: PolicyFacts) => Treatment; days: number; dayCare: boolean; room: number; icuDays: number; icuRate: number; bill: Bill };
 
@@ -40,12 +42,6 @@ function listedOr(p: PolicyFacts, word: string): Treatment {
   return c ? { kind: "listed", condition: c } : { kind: "other-planned" };
 }
 
-const isoYearsAgo = (y: number) => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - y);
-  return d.toISOString().slice(0, 10);
-};
-const todayISO = () => new Date().toISOString().slice(0, 10);
 
 const BILL_FIELDS: { key: keyof Bill; label: string; hint?: string }[] = [
   { key: "doctorAndSurgery", label: "Doctor and surgery fees" },
@@ -60,14 +56,16 @@ function treatmentKey(t: Treatment) {
   return t.kind === "listed" ? "listed:" + t.condition : t.kind;
 }
 
-export default function Estimator({ policy }: { policy: PolicyFacts }) {
+export default function Estimator({ policy, ai }: { policy: PolicyFacts; ai: boolean }) {
+  const members = policy.schedule?.members ?? [];
+  const [patient, setPatient] = useState(members.length ? "0" : "other");
   const [s, setS] = useState<Scenario>(() => ({
     treatment: { kind: "illness" },
     preExisting: "no",
-    policyStart: isoYearsAgo(2),
+    policyStart: policy.schedule?.policyStart ?? isoYearsAgo(2),
     admission: todayISO(),
     priorCoverMonths: 0,
-    insuredAge: 45,
+    insuredAge: members[0]?.age ?? 45,
     days: PRESETS[0].days,
     dayCare: false,
     roomRentPerDay: PRESETS[0].room,
@@ -79,6 +77,56 @@ export default function Estimator({ policy }: { policy: PolicyFacts }) {
   const [preset, setPreset] = useState(PRESETS[0].name);
   const set = <K extends keyof Scenario>(k: K, v: Scenario[K]) => setS((x) => ({ ...x, [k]: v }));
   const num = (v: string) => Math.max(0, Number(v.replace(/[^0-9.]/g, "")) || 0);
+
+  const billRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+
+  async function readEstimate(list: FileList) {
+    setReadError(null);
+    setReadNote(null);
+    const prepared = await prepareFiles(list);
+    if ("error" in prepared) return setReadError(prepared.error);
+    setReading(true);
+    try {
+      const fd = new FormData();
+      for (const f of prepared.files) fd.append("file", f, f.name);
+      const r = await fetch("/api/read-bill", { method: "POST", body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.bill) throw new Error((d.error || "Couldn't read that estimate.") + (d.detail ? ` (${d.detail})` : ""));
+      const b = d.bill as BillReading;
+      setPreset("");
+      setS((x) => ({
+        ...x,
+        dayCare: b.dayCare,
+        days: b.dayCare ? 1 : Math.max(1, b.days),
+        roomRentPerDay: b.roomRentPerDay,
+        icuDays: b.icuDays,
+        icuRentPerDay: b.icuRentPerDay,
+        bill: {
+          doctorAndSurgery: b.doctorAndSurgery,
+          otAndNursing: b.otAndNursing,
+          medicines: b.medicines,
+          consumables: b.consumables,
+          implants: b.implants,
+          diagnostics: b.diagnostics,
+        },
+      }));
+      const what = [b.treatment, b.hospitalName].filter(Boolean).join(", ");
+      setReadNote(`Filled in from your estimate${what ? ` (${what})` : ""}. Check each amount against it, and set the treatment below.`);
+    } catch (e) {
+      setReadError(e instanceof Error ? e.message : "Couldn't read that estimate.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  const choosePatient = (v: string) => {
+    setPatient(v);
+    const m = members[Number(v)];
+    if (v !== "other" && m?.age !== undefined) set("insuredAge", m.age);
+  };
 
   const applyPreset = (pr: Preset) => {
     setPreset(pr.name);
@@ -107,8 +155,30 @@ export default function Estimator({ policy }: { policy: PolicyFacts }) {
   return (
     <div className="est-layout">
       <div className="card pad form" aria-label="Scenario">
+        <div className="from-estimate">
+          <div>
+            <b>Have the hospital&apos;s estimate?</b>
+            <span>{ai ? "Upload a photo or PDF of it and we'll fill in the amounts." : "Reading an estimate needs the AI key on the server. Use a typical bill below instead."}</span>
+          </div>
+          <input
+            ref={billRef}
+            type="file"
+            accept="application/pdf,image/*"
+            multiple
+            hidden
+            onChange={(ev) => {
+              if (ev.target.files?.length) readEstimate(ev.target.files);
+              ev.target.value = "";
+            }}
+          />
+          <button className="btn primary small" onClick={() => billRef.current?.click()} disabled={!ai || reading}>
+            {reading ? <span className="spinner" /> : null} {reading ? "Reading…" : "Upload estimate"}
+          </button>
+        </div>
+        {readNote && <div className="note-ok">{readNote}</div>}
+        {readError && <div className="error">{readError}</div>}
         <div>
-          <div className="legend" style={{ marginTop: 0, marginBottom: 8 }}>Start from a typical bill</div>
+          <div className="legend" style={{ marginTop: 0, marginBottom: 8 }}>Or start from a typical bill</div>
           <div className="presets">
             {PRESETS.map((pr) => (
               <button key={pr.name} className="btn ghost small" aria-pressed={preset === pr.name} style={preset === pr.name ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined} onClick={() => applyPreset(pr)}>
@@ -157,9 +227,20 @@ export default function Estimator({ policy }: { policy: PolicyFacts }) {
           </div>
           <div className="field">
             <label htmlFor="age">Patient&apos;s age</label>
-            <input id="age" inputMode="numeric" value={s.insuredAge} onChange={(ev) => set("insuredAge", num(ev.target.value))} />
+            <input id="age" inputMode="numeric" value={s.insuredAge} onChange={(ev) => { setPatient("other"); set("insuredAge", num(ev.target.value)); }} />
           </div>
         </div>
+        {members.length > 0 && (
+          <div className="field">
+            <label htmlFor="patient">Who is the patient?</label>
+            <select id="patient" value={patient} onChange={(ev) => choosePatient(ev.target.value)}>
+              {members.map((m, i) => (
+                <option key={i} value={String(i)}>{m.name}{m.age !== undefined ? ` (${m.age})` : ""}</option>
+              ))}
+              <option value="other">Someone else / type the age</option>
+            </select>
+          </div>
+        )}
 
         <div className="legend">Hospital stay</div>
         <label className="check">
@@ -167,7 +248,7 @@ export default function Estimator({ policy }: { policy: PolicyFacts }) {
         </label>
         <div className="row2">
           <div className="field">
-            <label htmlFor="days">Days in hospital</label>
+            <label htmlFor="days">Days in a room (not ICU)</label>
             <input id="days" inputMode="numeric" disabled={s.dayCare} value={s.dayCare ? 1 : s.days} onChange={(ev) => set("days", Math.max(1, num(ev.target.value)))} />
           </div>
           <div className="field">

@@ -11,6 +11,16 @@ export const SAMPLE_POLICY: PolicyFacts = {
     insurer: "Sample General Insurance Co. (fictional)",
     isDemo: true,
   },
+  schedule: {
+    policyNumber: "ASB-2024-000123",
+    policyStart: "2024-04-01",
+    members: [
+      { name: "Self", relation: "Self", age: 34 },
+      { name: "Spouse", relation: "Spouse", age: 32 },
+      { name: "Father", relation: "Father", age: 63 },
+    ],
+    helpline: "1800 000 0000",
+  },
   sumInsured: {
     value: 500000,
     cite: { section: "Schedule", page: 1, quote: "Sum Insured (per policy year, floater): Rs 5,00,000" },

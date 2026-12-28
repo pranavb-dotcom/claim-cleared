@@ -22,7 +22,7 @@ const norm = (v: unknown): unknown => {
 describe.skipIf(!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY)("policy extraction", () => {
   it("reads the sample policy correctly", async () => {
     const pdf = readFileSync("public/sample-policy.pdf").toString("base64");
-    const got: PolicyFacts = await extractPolicy(pdf);
+    const got: PolicyFacts = await extractPolicy([{ mimeType: "application/pdf", data: pdf }]);
     let right = 0, cited = 0;
     for (const f of FIELDS) {
       const ok = JSON.stringify(norm(got[f].value)) === JSON.stringify(norm(SAMPLE_POLICY[f].value));
